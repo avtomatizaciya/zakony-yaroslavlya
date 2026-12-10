@@ -92,7 +92,10 @@ async function runSearch(s){
     found={key,ids:r.ids,snippets:r.snippets};
   }else{
     const words=(norm(q).match(/[a-zа-я0-9-]+/g)||[]).map(stem);
-    found={key,ids:D.rows.filter(r=>{const t=norm(r[I.title]+" "+r[I.brief]);return words.every(w=>t.includes(w));}).map(r=>r[0]),snippets:{}};
+    const hits=D.rows.map(r=>{const t=norm(r[I.title]+" "+r[I.brief]);return [r[0],words.filter(w=>t.includes(w)).length];});
+    let ids=hits.filter(h=>h[1]===words.length).map(h=>h[0]);
+    if(!ids.length)ids=hits.filter(h=>h[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,500).map(h=>h[0]); /* всех слов нет нигде - показываем с частью */
+    found={key,ids,snippets:{}};
   }
 }
 
