@@ -67,7 +67,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const num=n=>Number(n).toLocaleString("ru-RU");
 const day=d=>d?d.split("-").reverse().join("."):"без даты";
 const safe=u=>/^https?:\/\//.test(u)?u:"#";
-const I={id:0,src:1,org:2,kind:3,date:4,num:5,title:6,sph:7,st:8,ind:9,brief:10,chg:11,url:12};
+const I={id:0,src:1,org:2,kind:3,date:4,num:5,title:6,sph:7,st:8,ind:9,brief:10,chg:11,url:12,txt:13};
 const SRC=["Город Ярославль","Ярославская область"];
 let D,byId,found={key:"",ids:null,snippets:{}},shown=20,monthAgo;
 
@@ -176,7 +176,7 @@ function home(s){
   const tile=(label,n,hint,attrs)=>`<button class="tile" ${attrs}><span class="mute">${label}</span><b>${num(n)}</b><span class="mute">${hint}</span></button>`;
   const spheres=count(all,{},"sph",r=>r[I.sph].map(i=>D.spheres[i]));
   const note=local?`Обновлено ${day(D.updated)}. Тексты области ещё загружаются: готово ${num(D.region_texts)}, по ним пока ищутся только названия.`
-    :`Данные на ${day(D.built)}. Бесплатный неофициальный справочник: это не официальное опубликование, действующий текст проверяйте по ссылке на сайте органа. Акты о конкретных людях не публикуются.`;
+    :`Данные на ${day(D.built)}. Бесплатный неофициальный справочник: это не официальное опубликование, действующую редакцию проверяйте по ссылке на сайте органа. Акты и тексты о частных лицах не публикуются.`;
   return searchCard(s)+`<p class="mute">${note}</p><div class="tiles">
   ${tile("Актов в базе",all.length,"открыть аналитику",'data-view="dash"')}
   ${tile("Новые за 30 дней",all.filter(r=>r[I.date]>=monthAgo).length,"посмотреть, что приняли",'data-view="dash" data-set="fresh" data-val="1"')}
@@ -216,7 +216,15 @@ async function docView(s){
     const own=a.links.map(l=>l.id&&byId.has(l.id)?`<button class="link" data-doc="${l.id}">${ref(l)}</button>`:`<span>${ref(l)}</span>`).join("; ");
     const back=a.mentioned.map(x=>`<button class="doc" data-doc="${x.id}"><span class="mute">${esc(x.rel)} · ${day(x.date)} № ${esc(x.number)}</span><strong>${esc(x.title)}</strong></button>`).join("");
     body=`<p><a href="${esc(safe(a.url))}" target="_blank" rel="noopener">Открыть первоисточник</a></p>${own?`<p class="mute">Этот акт: ${own}</p>`:""}${back?`<h2>Кто его менял или ссылается на него</h2>${back}`:""}<div class="text">${esc(a.text||"Текст ещё не загружен: откройте первоисточник.")}</div>`;
-  }else body=`<p><a href="${esc(safe(r[I.url]))}" target="_blank" rel="noopener">Открыть текст на официальном сайте</a></p>`;
+  }else{
+    let text="";
+    if(r[I.txt]){
+      const f=await fetch(`data/t/${Math.floor(r[0]/200)}.json.gz`);
+      if(f.ok)text=(await new Response(f.body.pipeThrough(new DecompressionStream("gzip"))).json())[r[0]]||"";
+    }
+    body=`<p><a href="${esc(safe(r[I.url]))}" target="_blank" rel="noopener">Первоисточник на официальном сайте</a></p>`
+      +(text?`<div class="text">${esc(text)}</div>`:'<p class="mute">Текст здесь не выложен: он ещё не загружен или содержит сведения о конкретных людях.</p>');
+  }
   return `<p><button class="link" data-back>← назад к списку</button></p><article class="card"><span class="mute">${line(r)}</span><h2 style="font-size:1.15rem;margin-top:4px">${esc(r[I.title])}</h2><p>${esc(r[I.brief])}</p>${tags(r)}${body}</article>`;
 }
 
