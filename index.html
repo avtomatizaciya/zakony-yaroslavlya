@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Законы Ярославля - поиск и аналитика</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17202b;--mute:#5a6673;--line:#dce1e8;--acc:#1d5fa8;--bar:#3b7cc4;--soft:#e8f0fa;--mark:#ffe9a8}
+@media(prefers-color-scheme:dark){:root{--bg:#11151b;--card:#1a2029;--ink:#e8ecf1;--mute:#9aa6b4;--line:#2b3440;--acc:#82b6f0;--bar:#4d8fd6;--soft:#213247;--mark:#6b5a17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header .wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+header b{font-size:1.15rem;margin-right:auto}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 2px;margin-left:14px}
+nav button[aria-current=page]{border-color:var(--acc);color:var(--acc)}
+main{padding-top:14px;padding-bottom:60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+h2{font-size:.95rem;margin:0 0 10px}
+.mute{color:var(--mute);font-size:.86rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=search],input[type=text],select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+input[type=search]{flex:1 1 280px}
+.go{padding:9px 20px;border:1px solid var(--acc);border-radius:8px;background:var(--acc);color:var(--card)}
+.modes{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0}
+details{margin-top:10px}summary{cursor:pointer;color:var(--acc)}
+.req{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
+.req label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--mute)}
+.req label select,.req label input{color:var(--ink);font-size:.95rem}
+.req label.check{flex-direction:row;align-items:center;gap:8px;font-size:.9rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left}
+.tile b{display:block;font-size:1.5rem}
+.tile:hover,.bar:hover,.col:hover{border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px;margin-top:10px}
+.wide{grid-column:1/-1}
+.bar{display:grid;grid-template-columns:minmax(120px,40%) 1fr auto;gap:8px;align-items:center;width:100%;background:none;border:1px solid transparent;border-radius:6px;padding:3px 5px;text-align:left}
+.bar i{display:block;height:10px;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}
+.bar span:last-child{font-variant-numeric:tabular-nums;color:var(--mute)}
+.on{background:var(--soft);border-color:var(--acc)}
+.cols{display:flex;align-items:flex-end;gap:2px;height:150px;overflow-x:auto}
+.col{flex:1 0 22px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%;background:none;border:1px solid transparent;border-radius:4px;padding:0 1px;font-size:.68rem;color:var(--mute)}
+.col i{display:block;width:100%;background:var(--bar);border-radius:4px 4px 0 0;min-height:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{border:1px solid var(--acc);background:var(--soft);border-radius:20px;padding:3px 11px}
+.doc{display:block;width:100%;text-align:left;background:var(--card);border:0;border-top:1px solid var(--line);padding:11px 4px}
+.doc:hover{background:var(--soft)}
+.doc strong{display:block;font-weight:600;margin:2px 0}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 6px;margin-right:5px;font-size:.78rem}
+mark{background:var(--mark);color:inherit}
+a,.link{color:var(--acc);background:none;border:0;padding:3px 0;text-decoration:underline;text-align:left}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>Законы Ярославля</b>
+<nav><button data-go="home">Поиск</button><button data-go="dash">Аналитика</button><button data-go="drafts">Проекты</button></nav></div></header>
+<main class="wrap" id="main"><p>Загружаю базу…</p></main>
+<script>
+"use strict";
+const local=["127.0.0.1","localhost"].includes(location.hostname)&&location.port==="8799";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=n=>Number(n).toLocaleString("ru-RU");
+const day=d=>d?d.split("-").reverse().join("."):"без даты";
+const safe=u=>/^https?:\/\//.test(u)?u:"#";
+const I={id:0,src:1,org:2,kind:3,date:4,num:5,title:6,sph:7,st:8,ind:9,brief:10,chg:11,url:12};
+const SRC=["Город Ярославль","Ярославская область"];
+let D,byId,found={key:"",ids:null,snippets:{}},shown=20,monthAgo;
+
+const get=async(path,params)=>(await fetch(path+"?"+new URLSearchParams(params))).json();
+const read=()=>Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+function go(s){
+  const clean=Object.fromEntries(Object.entries(s).filter(([,v])=>v!==""&&v!=null));
+  const hash="#"+new URLSearchParams(clean);
+  shown=20;
+  if(hash===location.hash)render();else location.hash=hash;
+}
+
+const stem=w=>w.length>5?w.replace(/(иями|ями|ами|ого|его|ому|ему|ыми|ими|ией|ия|ии|ий|ие|ая|яя|ое|ее|ые|ой|ей|ый|ую|юю|ом|ем|ам|ям|ах|ях|ов|ев|[аяоеуюыиьй])$/,""):w;
+const norm=s=>s.toLowerCase().replaceAll("ё","е");
+async function runSearch(s){
+  const mode=s.mode||(local?"meaning":"title"),q=(s.q||"").trim(),key=q?mode+"|"+q:"";
+  if(key===found.key)return;
+  if(!q){found={key,ids:null,snippets:{}};return;}
+  if(local&&mode!=="title"){
+    const r=await get("api/search",{q,mode});
+    if(r.error)throw new Error(r.error);
+    found={key,ids:r.ids,snippets:r.snippets};
+  }else{
+    const words=(norm(q).match(/[a-zа-я0-9-]+/g)||[]).map(stem);
+    found={key,ids:D.rows.filter(r=>{const t=norm(r[I.title]+" "+r[I.brief]);return words.every(w=>t.includes(w));}).map(r=>r[0]),snippets:{}};
+  }
+}
+
+/* проверка одного акта; skip - измерение, по которому строится сама диаграмма */
+function fits(r,s,skip){
+  const year=+r[I.date].slice(0,4);
+  return (skip==="src"||!s.src||r[I.src]==s.src)
+    &&(skip==="org"||!s.org||D.organs[r[I.org]]===s.org)
+    &&(skip==="kind"||!s.kind||D.kinds[r[I.kind]]===s.kind)
+    &&(skip==="sph"||!s.sph||r[I.sph].some(i=>D.spheres[i]===s.sph))
+    &&(skip==="st"||(s.st?D.statuses[r[I.st]]===s.st:s.dead||r[I.st]!==1))
+    &&(skip==="year"||((!s.y1||year>=+s.y1)&&(!s.y2||year<=+s.y2)))
+    &&(!s.num||r[I.num].toLowerCase()===s.num.trim().toLowerCase())
+    &&(!s.fresh||r[I.date]>=monthAgo)
+    &&(!s.chg||r[I.chg]>0)
+    &&(s.ind||!r[I.ind]);
+}
+function pool(){
+  if(!found.ids)return D.rows;
+  return found.ids.map(i=>byId.get(i)).filter(Boolean);
+}
+function count(rows,s,dim,values){
+  const m=new Map();
+  for(const r of rows)if(fits(r,s,dim))for(const v of values(r))m.set(v,(m.get(v)||0)+1);
+  return m;
+}
+function bars(title,map,s,dim,order){
+  let items=[...map].sort((a,b)=>b[1]-a[1]);
+  if(order)items=order.filter(k=>map.has(k)).map(k=>[k,map.get(k)]);
+  const max=Math.max(1,...items.map(x=>x[1]));
+  return `<section class="card"><h2>${title}</h2>${items.map(([k,n])=>{
+    const value=dim==="src"?String(SRC.indexOf(k)):k, on=s[dim]===value;
+    return `<button class="bar${on?" on":""}" data-set="${dim}" data-val="${esc(value)}" aria-pressed="${on}" title="${esc(k)}: ${num(n)}"><span>${esc(k)}</span><span><i style="width:${100*n/max}%"></i></span><span>${num(n)}</span></button>`;}).join("")||'<p class="mute">Нет данных</p>'}</section>`;
+}
+function years(map,s){
+  const list=[];const now=+D.built.slice(0,4);
+  for(let y=now-19;y<=now;y++)list.push([y,map.get(y)||0]);
+  const old=[...map].filter(([y])=>y&&y<now-19).reduce((a,x)=>a+x[1],0);
+  const max=Math.max(1,...list.map(x=>x[1]));
+  return `<section class="card wide"><h2>Сколько принято по годам</h2><div class="cols">${list.map(([y,n])=>
+    `<button class="col${s.y1==y&&s.y2==y?" on":""}" data-year="${y}" title="${y} год: ${num(n)}"><span>${n?(n>999?(n/1000).toFixed(1).replace(".",",")+"т":n):""}</span><i style="height:${75*n/max}%"></i><span>${String(y).slice(2)}</span></button>`).join("")}</div>${old?`<p class="mute">Раньше ${now-19} года: ${num(old)}</p>`:""}</section>`;
+}
+
+const tags=r=>r[I.sph].map(i=>`<span class="tag">${esc(D.spheres[i])}</span>`).join("");
+function line(r){return `${esc(D.kinds[r[I.kind]])} · ${esc(D.organs[r[I.org]])} · ${day(r[I.date])}${r[I.num]?" · № "+esc(r[I.num]):""}${r[I.st]===2?"":" · "+D.statuses[r[I.st]]}${r[I.chg]?" · менялся "+r[I.chg]+" раз":""}`;}
+function docs(rows){
+  return rows.slice(0,shown).map(r=>{
+    const snip=found.snippets[r[0]];
+    const about=snip?esc(snip).replaceAll("\u0001","<mark>").replaceAll("\u0002","</mark>"):esc(r[I.brief]);
+    return `<button class="doc" data-doc="${r[0]}"><span class="mute">${line(r)}</span><strong>${esc(r[I.title])}</strong>${about?`<span class="mute">${about}</span><br>`:""}${tags(r)}</button>`;}).join("")
+    +(rows.length>shown?'<p><button class="link" id="more">Показать ещё</button></p>':"");
+}
+
+const options=(list,value,empty)=>`<option value="">${empty}</option>`+list.map(([v,t])=>`<option value="${esc(v)}"${String(value??"")===String(v)?" selected":""}>${esc(t)}</option>`).join("");
+const same=list=>list.map(x=>[x,x]);
+function searchCard(s){
+  const mode=s.mode||(local?"meaning":"title");
+  const modes=local?[["meaning","по смыслу"],["text","по тексту"],["title","по названию"]]:[["title","по названию и краткому описанию"]];
+  const ys=[];for(let y=+D.built.slice(0,4);y>=1994;y--)ys.push([y,y]);
+  const sel=(name,label,list,empty)=>`<label>${label}<select name="${name}">${options(list,s[name],empty)}</select></label>`;
+  return `<form class="card" id="form">
+  <div class="row"><input type="search" name="q" value="${esc(s.q)}" placeholder="${local?"Например: кто убирает снег во дворе":"Например: благоустройство территории"}" aria-label="Что искать"><button class="go">Найти</button></div>
+  <div class="modes">${modes.map(([v,t])=>`<label><input type="radio" name="mode" value="${v}"${mode===v?" checked":""}> ${t}</label>`).join("")}</div>
+  <details${["src","org","kind","sph","num","y1","y2","dead","ind"].some(k=>s[k])?" open":""}><summary>Поиск по реквизитам</summary><div class="req">
+  ${sel("src","Уровень",[[0,SRC[0]],[1,SRC[1]]],"любой")}
+  ${sel("kind","Вид документа",same([...D.kinds].sort()),"любой")}
+  ${sel("org","Принявший орган",same([...D.organs].sort()),"любой")}
+  ${sel("sph","Раздел",same(D.spheres),"все разделы")}
+  <label>Номер<input type="text" name="num" value="${esc(s.num)}"></label>
+  ${sel("y1","Год с",ys,"любой")}${sel("y2","Год по",ys,"любой")}
+  <label class="check"><input type="checkbox" name="dead" value="1"${s.dead?" checked":""}> и утратившие силу</label>
+  ${local?`<label class="check"><input type="checkbox" name="ind" value="1"${s.ind?" checked":""}> и о конкретных лицах</label>`:""}
+  </div></details></form>`;
+}
+
+function home(s){
+  const all=D.rows.filter(r=>fits(r,{}));
+  const tile=(label,n,hint,attrs)=>`<button class="tile" ${attrs}><span class="mute">${label}</span><b>${num(n)}</b><span class="mute">${hint}</span></button>`;
+  const spheres=count(all,{},"sph",r=>r[I.sph].map(i=>D.spheres[i]));
+  const note=local?`Обновлено ${day(D.updated)}. Тексты области ещё загружаются: готово ${num(D.region_texts)}, по ним пока ищутся только названия.`
+    :`Данные на ${day(D.built)}. Бесплатный неофициальный справочник: это не официальное опубликование, действующий текст проверяйте по ссылке на сайте органа. Акты о конкретных людях не публикуются.`;
+  return searchCard(s)+`<p class="mute">${note}</p><div class="tiles">
+  ${tile("Актов в базе",all.length,"открыть аналитику",'data-view="dash"')}
+  ${tile("Новые за 30 дней",all.filter(r=>r[I.date]>=monthAgo).length,"посмотреть, что приняли",'data-view="dash" data-set="fresh" data-val="1"')}
+  ${tile("Проекты на рассмотрении",D.drafts.length,"ещё можно повлиять",'data-view="drafts"')}
+  ${tile("Акты, которые меняли",all.filter(r=>r[I.chg]).length,"где правила переписывают",'data-view="dash" data-set="chg" data-val="1"')}
+  </div><div class="grid">${bars("Разделы",spheres,{},"sph")}${bars("Кто принимает",count(all,{},"org",r=>[D.organs[r[I.org]]]),{},"org")}</div>`;
+}
+
+const CHIP={src:v=>SRC[v],org:v=>v,kind:v=>v,sph:v=>v,st:v=>v,num:v=>"№ "+v,y1:v=>"с "+v+" года",y2:v=>"по "+v+" год",fresh:()=>"за 30 дней",chg:()=>"менялись",q:v=>"запрос: "+v};
+function dash(s){
+  const rows=pool(),hit=rows.filter(r=>fits(r,s));
+  const chips=Object.keys(CHIP).filter(k=>s[k]).map(k=>`<button class="chip" data-drop="${k}">${esc(CHIP[k](s[k]))} ×</button>`).join("");
+  const top=hit.filter(r=>r[I.chg]).sort((a,b)=>b[I.chg]-a[I.chg]).slice(0,7);
+  return searchCard(s)+`<div class="chips">${chips}${chips?'<button class="link" data-reset>сбросить всё</button>':'<span class="mute">Щёлкните по любому показателю - остальные пересчитаются.</span>'}</div>
+  <h2>Отобрано актов: ${num(hit.length)}</h2><div class="grid">
+  ${years(count(rows,s,"year",r=>[+r[I.date].slice(0,4)]),s)}
+  ${bars("Разделы",count(rows,s,"sph",r=>r[I.sph].map(i=>D.spheres[i])),s,"sph")}
+  ${bars("Кто принял",count(rows,s,"org",r=>[D.organs[r[I.org]]]),s,"org")}
+  ${bars("Вид документа",count(rows,s,"kind",r=>[D.kinds[r[I.kind]]]),s,"kind")}
+  <section class="card"><h2>Уровень и состояние</h2>${bars("",count(rows,s,"src",r=>[SRC[r[I.src]]]),s,"src",SRC).replace(/<section class="card"><h2><\/h2>|<\/section>$/g,"")}
+  <hr style="border:0;border-top:1px solid var(--line)">${bars("",count(rows,s,"st",r=>[D.statuses[r[I.st]]]),s,"st",D.statuses).replace(/<section class="card"><h2><\/h2>|<\/section>$/g,"")}</section>
+  <section class="card wide"><h2>Чаще всего переписывали</h2>${top.map(r=>`<button class="doc" data-doc="${r[0]}"><span class="mute">менялся ${r[I.chg]} раз · ${day(r[I.date])} № ${esc(r[I.num])}</span><strong>${esc(r[I.title])}</strong></button>`).join("")||'<p class="mute">В этой выборке изменений не найдено</p>'}</section>
+  <section class="card wide"><h2>Документы (${num(hit.length)})</h2>${docs(hit)||'<p class="mute">Ничего не найдено. Уберите часть условий.</p>'}</section></div>`;
+}
+
+function draftsView(){
+  return `<p class="mute">Проект ещё не действует. Сверху те, что лежат дольше всех.</p>`+D.drafts.map(d=>`<div class="card" style="margin-top:8px"><span class="mute">${d.who} · внесён ${day(d.date_in)} · ${d.days==null?"дата в перечне неверна":"лежит "+d.days+" дн."} · ${esc(d.initiator)}</span><br><strong>${esc(d.title)}</strong></div>`).join("");
+}
+
+async function docView(s){
+  const r=byId.get(+s.id);
+  if(!r)return '<p>Такого акта нет.</p>';
+  let body="";
+  if(local){
+    const a=await get("api/act",{id:s.id});
+    const ref=l=>`${esc(l.rel)} № ${esc(l.ref_number)} от ${day(l.ref_date)}`;
+    const own=a.links.map(l=>l.id&&byId.has(l.id)?`<button class="link" data-doc="${l.id}">${ref(l)}</button>`:`<span>${ref(l)}</span>`).join("; ");
+    const back=a.mentioned.map(x=>`<button class="doc" data-doc="${x.id}"><span class="mute">${esc(x.rel)} · ${day(x.date)} № ${esc(x.number)}</span><strong>${esc(x.title)}</strong></button>`).join("");
+    body=`<p><a href="${esc(safe(a.url))}" target="_blank" rel="noopener">Открыть первоисточник</a></p>${own?`<p class="mute">Этот акт: ${own}</p>`:""}${back?`<h2>Кто его менял или ссылается на него</h2>${back}`:""}<div class="text">${esc(a.text||"Текст ещё не загружен: откройте первоисточник.")}</div>`;
+  }else body=`<p><a href="${esc(safe(r[I.url]))}" target="_blank" rel="noopener">Открыть текст на официальном сайте</a></p>`;
+  return `<p><button class="link" data-back>← назад к списку</button></p><article class="card"><span class="mute">${line(r)}</span><h2 style="font-size:1.15rem;margin-top:4px">${esc(r[I.title])}</h2><p>${esc(r[I.brief])}</p>${tags(r)}${body}</article>`;
+}
+
+let turn=0;
+async function render(){
+  const s=read(),view=s.v||"home",mine=++turn;
+  for(const b of document.querySelectorAll("nav button"))b.toggleAttribute("aria-current",b.dataset.go===view)&&b.setAttribute("aria-current","page");
+  try{
+    if(view==="dash"&&(s.q||"")&&found.key!==(s.mode||(local?"meaning":"title"))+"|"+s.q.trim())$("main").insertAdjacentHTML("afterbegin",'<p class="mute">Ищу…</p>');
+    if(view==="dash")await runSearch(s);
+    const html=view==="dash"?dash(s):view==="drafts"?draftsView():view==="doc"?await docView(s):home(s);
+    if(mine===turn)$("main").innerHTML=html;
+  }catch(e){$("main").innerHTML=`<p class="card">Не получилось: ${esc(e.message)}</p>`;}
+}
+
+document.addEventListener("submit",e=>{
+  e.preventDefault();
+  const form=Object.fromEntries(new FormData(e.target));
+  const keep=read();
+  go({v:"dash",...form,fresh:keep.fresh,chg:keep.chg,st:keep.st});
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||b.closest("form"))return;
+  const s=read(),d=b.dataset;
+  if(d.go)return go({v:d.go});
+  if(d.doc){sessionStorage.setItem("y",scrollY);go({...s,v:"doc",id:d.doc});return scrollTo(0,0);}
+  if("back" in d)return history.back();
+  if(b.id==="more"){shown+=20;return render();}
+  if("reset" in d)return go({v:"dash"});
+  if(d.drop)return go({...s,[d.drop]:""});
+  if(d.year)return go({...s,v:"dash",y1:s.y1===d.year&&s.y2===d.year?"":d.year,y2:s.y1===d.year&&s.y2===d.year?"":d.year});
+  const next=s.v==="dash"?{...s}:{v:"dash"};
+  if(d.set)next[d.set]=next[d.set]===d.val?"":d.val;
+  if(d.view==="drafts")return go({v:"drafts"});
+  if(d.view||d.set){go(next);if(s.v!=="dash")scrollTo(0,0);}
+});
+addEventListener("hashchange",async()=>{
+  const y=scrollY;
+  await render();
+  const s=read();
+  if(s.v==="doc")scrollTo(0,0);else scrollTo(0,y);
+});
+
+(async()=>{
+  if(local)D=await get("api/base",{});
+  else{
+    const r=await fetch("data/acts.json.gz");
+    D=await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json();
+  }
+  if(D.error)throw new Error(D.error);
+  byId=new Map(D.rows.map(r=>[r[0],r]));
+  monthAgo=new Date(Date.parse(D.built)-30*864e5).toISOString().slice(0,10);
+  render();
+})().catch(e=>{$("main").textContent="База не загрузилась: "+e.message;});
+</script>
+</body>
+</html>
