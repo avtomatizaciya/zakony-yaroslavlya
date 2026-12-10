@@ -229,7 +229,7 @@ async function docText(r){
   if(local)return get("api/act",{id:r[0]});
   let text="";
   if(r[I.txt]){
-    const f=await fetch(`data/t/${Math.floor(r[0]/200)}.json.gz`);
+    const f=await fetch(`data/t/${Math.floor(r[0]/200)}.json.gz`,{cache:"no-cache"});
     if(f.ok)text=(await new Response(f.body.pipeThrough(new DecompressionStream("gzip"))).json())[r[0]]||"";
   }
   return {url:r[I.url],text};
@@ -371,10 +371,11 @@ addEventListener("hashchange",async()=>{
 (async()=>{
   if(local)D=await get("api/base",{});
   else{
-    const r=await fetch("data/acts.json.gz");
+    const r=await fetch("data/acts.json.gz",{cache:"no-cache"});
     D=await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json();
   }
   if(D.error)throw new Error(D.error);
+  D.refs=D.refs||{};
   byId=new Map(D.rows.map(r=>[r[0],r]));
   byKey=new Map(D.rows.filter(r=>r[I.num]).map(r=>[r[I.src]+"|"+r[I.num].toLowerCase()+"|"+r[I.date],r[0]]));
   incoming=new Map();
