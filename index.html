@@ -52,7 +52,23 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--acc)}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 6px;margin-right:5px;font-size:.78rem}
 mark{background:var(--mark);color:inherit}
 a,.link{color:var(--acc);background:none;border:0;padding:3px 0;text-decoration:underline;text-align:left}
-.text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+.dochead{position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:0 0 10px 10px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.dochead h2{margin:2px 0 6px;font-size:1rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dochead button.t{padding:5px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.dochead button.t:disabled{opacity:.4;cursor:default}
+.dochead input{flex:1 1 160px;max-width:320px;padding:6px 10px}
+.warn{border-left:4px solid #c77700;background:var(--soft);padding:8px 12px;border-radius:6px;margin:10px 0}
+.warn.dead{border-color:#b3261e}
+.cols2{display:grid;grid-template-columns:250px minmax(0,1fr);gap:10px;margin-top:10px;align-items:start}
+.side{position:sticky;top:var(--head,130px);max-height:calc(100vh - var(--head,130px) - 10px);overflow:auto}
+.side .link{display:block;font-size:.86rem;padding:4px 0}
+.hd,mark.f{scroll-margin-top:calc(var(--head,130px) + 20px)}
+.hd{font-weight:700}
+mark.cur{outline:2px solid var(--acc)}
+@media(max-width:800px){.cols2{grid-template-columns:minmax(0,1fr)}.side{position:static;max-height:220px}.dochead h2{-webkit-line-clamp:1}
+.dochead>.mute{display:none}.dochead .row{gap:5px}.dochead button.t{padding:4px 8px;font-size:.88rem}.dochead input{flex:1 1 110px;min-width:0}}
+@media print{header,.dochead .row,.side,.rel{display:none}.dochead{position:static;box-shadow:none}.cols2{display:block}.card{border:0}}
 </style>
 </head>
 <body>
@@ -69,7 +85,7 @@ const day=d=>d?d.split("-").reverse().join("."):"без даты";
 const safe=u=>/^https?:\/\//.test(u)?u:"#";
 const I={id:0,src:1,org:2,kind:3,date:4,num:5,title:6,sph:7,st:8,ind:9,brief:10,chg:11,url:12,txt:13};
 const SRC=["Город Ярославль","Ярославская область"];
-let D,byId,found={key:"",ids:null,snippets:{}},shown=20,monthAgo;
+let D,byId,byKey,incoming,found={key:"",ids:null,snippets:{}},shown=20,monthAgo;
 
 const get=async(path,params)=>(await fetch(path+"?"+new URLSearchParams(params))).json();
 const read=()=>Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
@@ -188,6 +204,7 @@ function home(s){
 const CHIP={src:v=>SRC[v],org:v=>v,kind:v=>v,sph:v=>v,st:v=>v,num:v=>"№ "+v,y1:v=>"с "+v+" года",y2:v=>"по "+v+" год",fresh:()=>"за 30 дней",chg:()=>"менялись",q:v=>"запрос: "+v};
 function dash(s){
   const rows=pool(),hit=rows.filter(r=>fits(r,s));
+  list={hash:location.hash,ids:hit.map(r=>r[0])};
   const chips=Object.keys(CHIP).filter(k=>s[k]).map(k=>`<button class="chip" data-drop="${k}">${esc(CHIP[k](s[k]))} ×</button>`).join("");
   const top=hit.filter(r=>r[I.chg]).sort((a,b)=>b[I.chg]-a[I.chg]).slice(0,7);
   return searchCard(s)+`<div class="chips">${chips}${chips?'<button class="link" data-reset>сбросить всё</button>':'<span class="mute">Щёлкните по любому показателю - остальные пересчитаются.</span>'}</div>
@@ -206,26 +223,109 @@ function draftsView(){
   return `<p class="mute">Проект ещё не действует. Сверху те, что лежат дольше всех.</p>`+D.drafts.map(d=>`<div class="card" style="margin-top:8px"><span class="mute">${d.who} · внесён ${day(d.date_in)} · ${d.days==null?"дата в перечне неверна":"лежит "+d.days+" дн."} · ${esc(d.initiator)}</span><br><strong>${esc(d.title)}</strong></div>`).join("");
 }
 
+const iso=d=>d.split(".").reverse().join("-");
+let list={hash:"",ids:[]},marks=[],at=0;
+async function docText(r){
+  if(local)return get("api/act",{id:r[0]});
+  let text="";
+  if(r[I.txt]){
+    const f=await fetch(`data/t/${Math.floor(r[0]/200)}.json.gz`);
+    if(f.ok)text=(await new Response(f.body.pipeThrough(new DecompressionStream("gzip"))).json())[r[0]]||"";
+  }
+  return {url:r[I.url],text};
+}
+/* ссылки «от ДД.ММ.ГГГГ № N» внутри текста ведут на сам акт, заголовки попадают в оглавление */
+function body(r,text){
+  const toc=[];
+  const html=text.split("\n").map(line=>{
+    let out=esc(line).replace(/от\s+(\d\d\.\d\d\.\d{4})(\s*г\.)?\s*(№|N)\s*([0-9]+(?:[-\/][0-9А-Яа-я]+)*)/g,(all,date,g,sign,n)=>{
+      const to=byKey.get(r[I.src]+"|"+n.toLowerCase()+"|"+iso(date));
+      return to&&to!==r[0]?`<button class="link" data-doc="${to}">${all}</button>`:all;});
+    const t=line.trim();
+    if(t.length<140&&!/считать|изложить|дополнить|признать/.test(t)&&/^((РАЗДЕЛ|Раздел|ГЛАВА|Глава|СТАТЬЯ|Статья)\s+[\dIVX]+|[IVX]{1,5}\.\s+\S|\d{1,2}\.\s+[А-ЯЁ][^.;:]{3,90}$|(Приложение|ПРИЛОЖЕНИЕ)(\s*(№|N)?\s*\d+)?\s*(к\s|$))/.test(t)){
+      out=`<span class="hd" id="h${toc.length}">${out}</span>`;toc.push(t.slice(0,90));
+    }
+    return out;}).join("\n");
+  return {html,toc};
+}
+const chips=(rows,empty)=>rows.map(x=>`<button class="doc" data-doc="${x[0]}"><span class="mute">${day(x[I.date])} · № ${esc(x[I.num])}</span><strong>${esc(x[I.title])}</strong></button>`).join("")||empty;
 async function docView(s){
   const r=byId.get(+s.id);
-  if(!r)return '<p>Такого акта нет.</p>';
-  let body="";
-  if(local){
-    const a=await get("api/act",{id:s.id});
-    const ref=l=>`${esc(l.rel)} № ${esc(l.ref_number)} от ${day(l.ref_date)}`;
-    const own=a.links.map(l=>l.id&&byId.has(l.id)?`<button class="link" data-doc="${l.id}">${ref(l)}</button>`:`<span>${ref(l)}</span>`).join("; ");
-    const back=a.mentioned.map(x=>`<button class="doc" data-doc="${x.id}"><span class="mute">${esc(x.rel)} · ${day(x.date)} № ${esc(x.number)}</span><strong>${esc(x.title)}</strong></button>`).join("");
-    body=`<p><a href="${esc(safe(a.url))}" target="_blank" rel="noopener">Открыть первоисточник</a></p>${own?`<p class="mute">Этот акт: ${own}</p>`:""}${back?`<h2>Кто его менял или ссылается на него</h2>${back}`:""}<div class="text">${esc(a.text||"Текст ещё не загружен: откройте первоисточник.")}</div>`;
-  }else{
-    let text="";
-    if(r[I.txt]){
-      const f=await fetch(`data/t/${Math.floor(r[0]/200)}.json.gz`);
-      if(f.ok)text=(await new Response(f.body.pipeThrough(new DecompressionStream("gzip"))).json())[r[0]]||"";
+  if(!r)return '<p>Такого акта нет. <button class="link" data-go="home">К поиску</button></p>';
+  const a=await docText(r);
+  const out=(D.refs[r[0]]||[]).map(x=>[byId.get(x[0]),x[1]]).filter(x=>x[0]);
+  const back=(incoming.get(r[0])||[]).map(x=>[byId.get(x[0]),x[1]]).sort((x,y)=>y[0][I.date].localeCompare(x[0][I.date]));
+  const changed=back.filter(x=>x[1]).map(x=>x[0]);
+  const b=body(r,a.text||"");
+  const pos=list.ids.indexOf(r[0]);
+  const step=(i,label)=>`<button class="t" ${pos>=0&&list.ids[i]!=null?`data-doc="${list.ids[i]}"`:"disabled"}>${label}</button>`;
+  const warn=r[I.st]===1?'<div class="warn dead"><b>Акт утратил силу.</b> Применять его нельзя.</div>'
+    :changed.length?`<div class="warn">Этот акт меняли ${changed.length} раз, последняя поправка от ${day(changed[0][I.date])}. Текст ниже может быть без неё. <button class="link" data-doc="${changed[0][0]}">Открыть поправку</button></div>`:"";
+  const rel=(title,rows)=>rows.length?`<section class="card rel" style="margin-top:10px"><h2>${title} (${rows.length})</h2>${chips(rows.slice(0,15),"")}</section>`:"";
+  const sphere=D.spheres[r[I.sph][0]],organ=D.organs[r[I.org]];
+  return `<div class="dochead" id="dochead">
+    <span class="mute">${line(r)}</span><h2>${esc(r[I.title])}</h2>
+    <div class="row"><button class="t" id="tolist">← к списку</button>${step(pos-1,"‹ пред.")}${step(pos+1,"след. ›")}
+    <input type="search" id="find" placeholder="Найти в тексте" value="${esc(s.q||"")}" aria-label="Найти в тексте"><span class="mute" id="found" aria-live="polite"></span>
+    <button class="t" id="up" aria-label="Предыдущее совпадение">▲</button><button class="t" id="down" aria-label="Следующее совпадение">▼</button></div></div>
+  ${warn}
+  <div class="cols2"><aside class="card side">
+    ${b.toc.length>2?`<h2>Оглавление</h2>${b.toc.map((t,i)=>`<button class="link" data-head="h${i}">${esc(t)}</button>`).join("")}<hr>`:""}
+    <h2>Перейти</h2>
+    <a class="link" href="${esc(safe(a.url))}" target="_blank" rel="noopener">Первоисточник</a>
+    <button class="link" id="copy">Копировать ссылку на акт</button><button class="link" id="print">Печать или сохранить в PDF</button>
+    <button class="link" data-view="dash" data-set="sph" data-val="${esc(sphere)}">Все акты раздела «${esc(sphere)}»</button>
+    <button class="link" data-view="dash" data-set="org" data-val="${esc(organ)}">Все акты: ${esc(organ)}</button>
+    <button class="link" data-view="drafts">Проекты на рассмотрении</button>
+    <button class="link" data-go="home">Новый поиск</button></aside>
+  <div><article class="card"><div class="text" id="text">${a.text?b.html:'<span class="mute">Текст здесь не выложен: откройте первоисточник.</span>'}</div></article>
+  ${rel("Изменения этого акта",changed)}${rel("Этот акт меняет",out.filter(x=>x[1]).map(x=>x[0]))}${rel("Ссылается на",out.filter(x=>!x[1]).map(x=>x[0]))}${rel("На него ссылаются",back.filter(x=>!x[1]).map(x=>x[0]))}</div></div>`;
+}
+
+function show(i){
+  if(!marks.length)return;
+  marks[at]?.classList.remove("cur");
+  at=(i+marks.length)%marks.length;
+  marks[at].classList.add("cur");marks[at].scrollIntoView();
+  $("found").textContent=`${at+1} из ${marks.length}`;
+}
+function findInText(jump){
+  const box=$("text");
+  for(const m of box.querySelectorAll("mark.f"))m.replaceWith(m.textContent);
+  box.normalize();marks=[];at=0;
+  const q=$("find").value.trim();
+  $("found").textContent="";
+  if(q.length<2)return;
+  const words=(norm(q).match(/[a-zа-я0-9-]+/g)||[]);
+  const whole=words.length>1&&norm(box.textContent).includes(norm(q))?[norm(q)]:words.filter(w=>w.length>2).map(stem);
+  if(!whole.length)return;
+  const nodes=[],walk=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);
+  while(walk.nextNode())nodes.push(walk.currentNode);
+  for(let node of nodes){
+    while(node&&marks.length<2000){
+      const low=norm(node.data);
+      let best=-1,len=0;
+      for(const w of whole){const i=low.indexOf(w);if(i>=0&&(best<0||i<best)){best=i;len=w.length;}}
+      if(best<0)break;
+      const hit=node.splitText(best);node=hit.splitText(len);
+      const m=document.createElement("mark");m.className="f";hit.replaceWith(m);m.append(hit);marks.push(m);
     }
-    body=`<p><a href="${esc(safe(r[I.url]))}" target="_blank" rel="noopener">Первоисточник на официальном сайте</a></p>`
-      +(text?`<div class="text">${esc(text)}</div>`:'<p class="mute">Текст здесь не выложен: он ещё не загружен или содержит сведения о конкретных людях.</p>');
   }
-  return `<p><button class="link" data-back>← назад к списку</button></p><article class="card"><span class="mute">${line(r)}</span><h2 style="font-size:1.15rem;margin-top:4px">${esc(r[I.title])}</h2><p>${esc(r[I.brief])}</p>${tags(r)}${body}</article>`;
+  $("found").textContent=marks.length?`найдено ${marks.length}`:"не найдено";
+  if(jump)show(0);
+}
+function setupDoc(){
+  const head=$("dochead");
+  if(!head)return;
+  document.documentElement.style.setProperty("--head",head.offsetHeight+10+"px");
+  let timer;
+  $("find").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>findInText(true),300);};
+  $("find").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();show(at+(e.shiftKey?-1:1));}};
+  $("up").onclick=()=>show(at-1);$("down").onclick=()=>show(at+1);
+  $("print").onclick=()=>print();
+  $("copy").onclick=async()=>{await navigator.clipboard.writeText(location.origin+location.pathname+"#v=doc&id="+read().id);$("copy").textContent="Скопировано";};
+  $("tolist").onclick=()=>{location.hash=list.hash||"#v=dash";};
+  findInText(false);
 }
 
 let turn=0;
@@ -236,7 +336,7 @@ async function render(){
     if(view==="dash"&&(s.q||"")&&found.key!==(s.mode||(local?"meaning":"title"))+"|"+s.q.trim())$("main").insertAdjacentHTML("afterbegin",'<p class="mute">Ищу…</p>');
     if(view==="dash")await runSearch(s);
     const html=view==="dash"?dash(s):view==="drafts"?draftsView():view==="doc"?await docView(s):home(s);
-    if(mine===turn)$("main").innerHTML=html;
+    if(mine===turn){$("main").innerHTML=html;setupDoc();}
   }catch(e){$("main").innerHTML=`<p class="card">Не получилось: ${esc(e.message)}</p>`;}
 }
 
@@ -249,9 +349,9 @@ document.addEventListener("submit",e=>{
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||b.closest("form"))return;
   const s=read(),d=b.dataset;
+  if(d.head)return $(d.head).scrollIntoView();
   if(d.go)return go({v:d.go});
-  if(d.doc){sessionStorage.setItem("y",scrollY);go({...s,v:"doc",id:d.doc});return scrollTo(0,0);}
-  if("back" in d)return history.back();
+  if(d.doc){go({...s,v:"doc",id:d.doc});return scrollTo(0,0);}
   if(b.id==="more"){shown+=20;return render();}
   if("reset" in d)return go({v:"dash"});
   if(d.drop)return go({...s,[d.drop]:""});
@@ -276,6 +376,9 @@ addEventListener("hashchange",async()=>{
   }
   if(D.error)throw new Error(D.error);
   byId=new Map(D.rows.map(r=>[r[0],r]));
+  byKey=new Map(D.rows.filter(r=>r[I.num]).map(r=>[r[I.src]+"|"+r[I.num].toLowerCase()+"|"+r[I.date],r[0]]));
+  incoming=new Map();
+  for(const [from,to] of Object.entries(D.refs))for(const [id,ch] of to){if(!incoming.has(id))incoming.set(id,[]);incoming.get(id).push([+from,ch]);}
   monthAgo=new Date(Date.parse(D.built)-30*864e5).toISOString().slice(0,10);
   render();
 })().catch(e=>{$("main").textContent="База не загрузилась: "+e.message;});
